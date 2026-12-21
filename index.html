@@ -146,6 +146,13 @@ function savePref(){
   try{localStorage.setItem("cv1-who",p.name)}catch(_){}
 }
 
+const nrm=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").split(/\s+/).filter(Boolean).sort();
+function sameP(a,b){
+  const x=nrm(a),y=nrm(b);if(!x.length||!y.length)return false;
+  if(x.join(" ")===y.join(" "))return true;
+  const [s,l]=x.length<=y.length?[x,y]:[y,x];
+  return s.length>=2&&s.every(w=>l.includes(w));
+}
 function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase()}
 function disp(name){
@@ -273,7 +280,7 @@ function setup(){
   const ranges=[...new Set(people.flatMap(p=>p.shifts.filter(Boolean)))].sort();
   const sel=$("who");sel.textContent="";
   people.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=disp(p.name);sel.append(o)});
-  let g=prefWho?people.findIndex(p=>p.name===prefWho):-1;
+  let g=prefWho?people.findIndex(p=>sameP(p.name,prefWho)):-1;
   if(g<0)g=people.findIndex(p=>/GUILLO/i.test(p.name));
   if(g>=0)sel.value=g;
   const chips=$("chips");chips.textContent="";
@@ -380,6 +387,7 @@ $("out").addEventListener("click",async e=>{
 async function loadFiles(files,merge){
   $("msg").textContent="Lecture en cours…";
   try{
+    let keepWho=merge&&people[+$("who").value]?people[+$("who").value].name:null;
     let base=merge?{people:people.map(p=>({name:p.name,shifts:[...p.shifts],c:p.c?[...p.c]:[]})),days,year,week}:null;
     for(const f of files){
       const r=await parse(await f.arrayBuffer());
@@ -389,11 +397,12 @@ async function loadFiles(files,merge){
       if(!base){base=r;continue}
       if(String(r.week)!==String(base.week))throw new Error("semaines différentes (S"+base.week+" et S"+r.week+")");
       for(const p of r.people){
-        const q=base.people.find(x=>x.name===p.name);
+        const q=base.people.find(x=>sameP(x.name,p.name));
         if(q){q.shifts=q.shifts.map((s,i)=>s||p.shifts[i]);if(p.c)q.c=(q.c||[]).concat(Array(7).fill(false)).slice(0,7).map((x,i)=>x||p.c[i])}else base.people.push(p);
       }
     }
     people=base.people;days=base.days;year=base.year;week=base.week;
+    if(keepWho)prefWho=keepWho;
     $("msg").textContent=`${people.length} agents lus. Semaine S${week||"?"} enregistrée (${files.length} PDF).`;
     setup();saveWeek();
   }catch(err){
