@@ -384,21 +384,26 @@ $("out").addEventListener("click",async e=>{
   b.textContent=ok?"Copié ✓":"Échec";setTimeout(()=>b.textContent="Copier",1500);
 });
 
+const sameWk=(r,b)=>!!((r.days&&b.days&&r.days[0]&&r.days[0]===b.days[0])||(r.week&&b.week&&String(r.week)===String(b.week)));
 async function loadFiles(files,merge){
   $("msg").textContent="Lecture en cours…";
   try{
-    let keepWho=merge&&people[+$("who").value]?people[+$("who").value].name:null;
+    let ov=false;
+    let keepWho=(people[+$("who").value]||{}).name||null;
     let base=merge?{people:people.map(p=>({name:p.name,shifts:[...p.shifts],c:p.c?[...p.c]:[]})),days,year,week}:null;
     for(const f of files){
       const r=await parse(await f.arrayBuffer());
       if(!r.people.length)throw new Error("aucune ligne trouvée dans "+f.name);
       const isCdc=/cdc/i.test(f.name)||r.kind==="cdc"||(r.kind==="?"&&!/exploit/i.test(f.name)&&!!base);
       if(isCdc)for(const p of r.people)p.c=p.shifts.map(x=>!!x);
-      if(!base){base=r;continue}
-      if(String(r.week)!==String(base.week))throw new Error("semaines différentes (S"+base.week+" et S"+r.week+")");
+      if(!base){
+        if(!merge&&people.length&&sameWk(r,{days,week})){base={people:people.map(p=>({name:p.name,shifts:[...p.shifts],c:p.c?[...p.c]:[]})),days,year,week};ov=true}
+        else{base=r;continue}
+      }
+      if(!sameWk(r,base))throw new Error("semaines différentes (S"+base.week+" et S"+r.week+")");
       for(const p of r.people){
         const q=base.people.find(x=>sameP(x.name,p.name));
-        if(q){q.shifts=q.shifts.map((s,i)=>s||p.shifts[i]);if(p.c)q.c=(q.c||[]).concat(Array(7).fill(false)).slice(0,7).map((x,i)=>x||p.c[i])}else base.people.push(p);
+        if(q){q.shifts=q.shifts.map((s,i)=>ov?(p.shifts[i]||s):(s||p.shifts[i]));if(p.c)q.c=(q.c||[]).concat(Array(7).fill(false)).slice(0,7).map((x,i)=>x||p.c[i])}else base.people.push(p);
       }
     }
     people=base.people;days=base.days;year=base.year;week=base.week;
