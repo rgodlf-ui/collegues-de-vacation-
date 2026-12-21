@@ -123,6 +123,7 @@ select{width:100%;appearance:none;-webkit-appearance:none;padding:13px 14px;bord
 .ppl{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
 .p{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 5px;border-radius:999px;background:var(--card);border:1px solid var(--bd);font-size:.93rem;font-weight:600}
 .p i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.68rem;font-weight:800;color:#fff;background:var(--c)}
+.cdc{margin-left:2px;font-size:.62rem;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:6px;background:#e64980;color:#fff}
 .none{padding:12px 2px 2px;color:var(--mut);font-size:.92rem}
 .empty{margin-top:14px;padding:22px;text-align:center;color:var(--mut);background:var(--card);border:1px dashed var(--bd);border-radius:18px}
 </style>
@@ -138,6 +139,12 @@ const col=r=>PAL[(r||"").slice(0,2)]||"#64748b";
 const DOW={Lun:"Lundi",Mar:"Mardi",Mer:"Mercredi",Jeu:"Jeudi",Ven:"Vendredi",Sam:"Samedi",Dim:"Dimanche"};
 const MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 let people=[],days=[],copies={},year=null,week=null;
+let prefWho=(()=>{try{return localStorage.getItem("cv1-who")}catch(_){return null}})();
+function savePref(){
+  const p=people[+$("who").value];if(!p)return;
+  prefWho=p.name;
+  try{localStorage.setItem("cv1-who",p.name)}catch(_){}
+}
 
 function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase()}
@@ -162,11 +169,12 @@ async function setupWorker(){
 async function parse(buf){
   await setupWorker();
   const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-  const res=[];let dayLabels=null,yr=null,wk=null;
+  const res=[];let dayLabels=null,yr=null,wk=null,alltxt="";
   for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p);
     const tc=await page.getTextContent();
     const items=tc.items.filter(i=>i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width}));
+    alltxt+=" "+items.map(i=>i.s).join(" ");
     if(!wk){const w=items.map(i=>i.s).join(" ").match(/Semaine\s+(\d+)/);if(w)wk=w[1]}
     if(!yr){const m=items.map(i=>i.s).join(" ").match(/\d\d\/\d\d\/(\d\d)\s+au/);if(m)yr=2000+(+m[1])}
     const dates=items.filter(i=>/^\d\d\/\d\d$/.test(i.s)).sort((a,b)=>a.x-b.x);
@@ -214,7 +222,8 @@ async function parse(buf){
       res.push({name,shifts});
     }
   }
-  return {people:res,days:dayLabels||[],year:yr,week:wk};
+  const kind=/EXPLOITATION/i.test(alltxt)?"expl":(/CDC/.test(alltxt)?"cdc":"?");
+  return {people:res,days:dayLabels||[],year:yr,week:wk,kind};
 }
 
 function render(){
@@ -230,10 +239,10 @@ function render(){
     for(const p of people){
       if(p===who)continue;
       const s=p.shifts[i];
-      if(s&&wanted.has(s))(groups[s]??=[]).push(disp(p.name));
+      if(s&&wanted.has(s))(groups[s]??=[]).push({n:disp(p.name),c:!!(p.c&&p.c[i])});
     }
     const keys=Object.keys(groups).sort();
-    copies[i]=`Collègues du jour (${d})\n`+(keys.length?keys.map(k=>k+" : "+groups[k].join(", ")).join("\n"):"Personne");
+    copies[i]=`Collègues du jour (${d})\n`+(keys.length?keys.map(k=>k+" : "+groups[k].map(o=>o.n+(o.c?" (CDC)":"")).join(", ")).join("\n"):"Personne");
 
     const [dow,dm]=d.split(" ");
     const num=dm.slice(0,2),mois=MOIS[(+dm.slice(3,5))-1]||"";
@@ -250,7 +259,7 @@ function render(){
       const g=h("div","grp");g.style.setProperty("--c",col(k));
       const gl=h("div","gl");gl.append(h("span","",k),h("em","",groups[k].length+(groups[k].length>1?" personnes":" personne")));
       const pp=h("div","ppl");
-      for(const n of groups[k]){const p=h("span","p");p.append(h("i","",initials(n)),document.createTextNode(n));pp.append(p)}
+      for(const o of groups[k]){const p=h("span","p");p.append(h("i","",initials(o.n)),document.createTextNode(o.n));if(o.c)p.append(h("b","cdc","CDC"));pp.append(p)}
       g.append(gl,pp);body.append(g);
     }
     card.append(head,body);cards.push(card);
@@ -264,7 +273,8 @@ function setup(){
   const ranges=[...new Set(people.flatMap(p=>p.shifts.filter(Boolean)))].sort();
   const sel=$("who");sel.textContent="";
   people.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=disp(p.name);sel.append(o)});
-  const g=people.findIndex(p=>/GUILLO/i.test(p.name));
+  let g=prefWho?people.findIndex(p=>p.name===prefWho):-1;
+  if(g<0)g=people.findIndex(p=>/GUILLO/i.test(p.name));
   if(g>=0)sel.value=g;
   const chips=$("chips");chips.textContent="";
   const mk=(cls,val,label,checked,color)=>{
@@ -275,9 +285,9 @@ function setup(){
     if(cls==="")inp.id="same";return l;
   };
   chips.append(mk("","same","Même vacation",true,null));
-  ranges.forEach(r=>chips.append(mk("ex",r,r,EXTRA_DEFAULT.includes(r),col(r))));
+  ranges.forEach(r=>chips.append(mk("ex",r,r,true,col(r))));
   $("opts").hidden=false;$("addl").hidden=false;
-  sel.onchange=render;chips.onchange=render;
+  sel.onchange=()=>{savePref();render()};chips.onchange=render;
   render();
 }
 
@@ -370,15 +380,17 @@ $("out").addEventListener("click",async e=>{
 async function loadFiles(files,merge){
   $("msg").textContent="Lecture en cours…";
   try{
-    let base=merge?{people:people.map(p=>({name:p.name,shifts:[...p.shifts]})),days,year,week}:null;
+    let base=merge?{people:people.map(p=>({name:p.name,shifts:[...p.shifts],c:p.c?[...p.c]:[]})),days,year,week}:null;
     for(const f of files){
       const r=await parse(await f.arrayBuffer());
       if(!r.people.length)throw new Error("aucune ligne trouvée dans "+f.name);
+      const isCdc=/cdc/i.test(f.name)||r.kind==="cdc"||(r.kind==="?"&&!/exploit/i.test(f.name)&&!!base);
+      if(isCdc)for(const p of r.people)p.c=p.shifts.map(x=>!!x);
       if(!base){base=r;continue}
       if(String(r.week)!==String(base.week))throw new Error("semaines différentes (S"+base.week+" et S"+r.week+")");
       for(const p of r.people){
         const q=base.people.find(x=>x.name===p.name);
-        if(q)q.shifts=q.shifts.map((s,i)=>s||p.shifts[i]);else base.people.push(p);
+        if(q){q.shifts=q.shifts.map((s,i)=>s||p.shifts[i]);if(p.c)q.c=(q.c||[]).concat(Array(7).fill(false)).slice(0,7).map((x,i)=>x||p.c[i])}else base.people.push(p);
       }
     }
     people=base.people;days=base.days;year=base.year;week=base.week;
@@ -395,7 +407,7 @@ $("q").addEventListener("input",e=>{
   const words=norm(e.target.value).split(" ").filter(Boolean);
   if(!words.length||!people.length)return;
   const i=people.findIndex(p=>{const n=" "+norm(p.name)+" ";return words.every(w=>n.includes(w))});
-  if(i>=0){$("who").value=i;render()}
+  if(i>=0){$("who").value=i;savePref();render()}
 });
 renderSaved();
 </script>
