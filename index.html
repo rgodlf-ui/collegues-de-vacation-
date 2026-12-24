@@ -62,12 +62,14 @@ button{font:inherit;cursor:pointer}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 3v3M16 3v3"/><circle cx="9" cy="14.5" r="1.6"/><circle cx="15" cy="14.5" r="1.6"/><path d="M6.5 18.2c.5-1.4 1.5-2 2.5-2s2 .6 2.5 2M12.5 18.2c.5-1.4 1.5-2 2.5-2s2 .6 2.5 2"/></svg>
   <h1>Collègues de vacation</h1>
   <p>Qui travaille avec toi, jour par jour.</p>
-  <label class="pick">
+  </header>
+<nav class="tabs" id="tabs"></nav>
+<section class="panel" id="p-f">
+<label class="load">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
     <span>Charger le PDF de la semaine</span>
     <input type="file" id="f" accept="application/pdf" multiple>
   </label>
-</header>
 <div id="msg">Choisis le tableau de service (PDF) pour commencer. Tu peux en sélectionner plusieurs pour la même semaine.</div>
 <label class="add" id="addl" hidden><span>+ Ajouter un autre PDF à cette semaine (ex. CDC)</span><input type="file" id="f2" accept="application/pdf" multiple></label>
 
@@ -101,8 +103,20 @@ select{width:100%;appearance:none;-webkit-appearance:none;padding:13px 14px;bord
 #saved button.go{background:var(--ac);border-color:var(--ac);color:#fff}
 #saved button.del{color:#d6336c}
 @media (prefers-color-scheme:dark){#saved button.go{color:#0e1117}}
+.tabs{position:sticky;top:0;z-index:15;display:flex;gap:4px;margin-top:14px;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sh)}
+.tabs button{flex:1;border:0;border-radius:12px;padding:11px 6px;background:transparent;color:var(--mut);font-weight:700;font-size:.92rem}
+.tabs button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
+@media (prefers-color-scheme:dark){.tabs button.on{color:#0e1117}}
+.panel[hidden]{display:none}
+.load{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font-weight:700;box-shadow:var(--sh)}
+@media (prefers-color-scheme:dark){.load{color:#0e1117}}
+.load input{display:none}.load svg{width:20px;height:20px}
+#out:empty::before,#ag:empty::before{content:"Charge d'abord une semaine (onglet Fichiers).";display:block;margin-top:14px;padding:22px;text-align:center;color:var(--mut);background:var(--card);border:1px dashed var(--bd);border-radius:18px}
+.hint{margin-top:10px;font-size:.82rem;color:var(--mut)}
 </style>
 <section class="card" id="saved" hidden></section>
+</section>
+<section class="panel" id="p-p" hidden>
 
 <style>
 .ics{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;margin-top:14px;padding:15px;border:0;border-radius:16px;background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;font-weight:700;font-size:1rem;box-shadow:var(--sh)}
@@ -130,6 +144,8 @@ select{width:100%;appearance:none;-webkit-appearance:none;padding:13px 14px;bord
 .empty{margin-top:14px;padding:22px;text-align:center;color:var(--mut);background:var(--card);border:1px dashed var(--bd);border-radius:18px}
 </style>
 <main id="out"></main>
+</section>
+<section class="panel" id="p-a" hidden><main id="ag"></main></section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
@@ -235,8 +251,11 @@ async function parse(buf){
   return {people:res,days:dayLabels||[],year:yr,week:wk,kind};
 }
 
+let curTab="f";
+function showTab(n){curTab=n;for(const x of ["f","p","a"])$("p-"+x).hidden=x!==n;for(const b of $("tabs").children)b.classList.toggle("on",b.dataset.t===n);window.scrollTo(0,0)}
+(function(){const t=$("tabs");[["f","Fichiers"],["p","Collègues"],["a","Agenda"]].forEach(([k,l])=>{const b=h("button","",l);b.dataset.t=k;b.onclick=()=>showTab(k);t.append(b)})})();
 function render(){
-  const out=$("out");out.textContent="";copies={};
+  const out=$("out");out.textContent="";$("ag").textContent="";copies={};
   const who=people[+$("who").value];if(!who)return;
   const same=$("same").checked;
   const extra=[...document.querySelectorAll(".ex:checked")].map(e=>e.value);
@@ -276,9 +295,10 @@ function render(){
     }
     card.append(head,body);cards.push(card);
   });
-  if(!cards.length){out.append(h("div","empty",`${disp(who.name)} ne travaille pas cette semaine.`));return}
+  if(!cards.length){out.append(h("div","empty",`${disp(who.name)} ne travaille pas cette semaine.`));$("ag").append(h("div","hint","Aucune vacation à exporter cette semaine."));return}
   const ics=h("button","ics","Ajouter à l'agenda (.ics)");ics.id="ics";
-  out.append(ics,...cards);
+  $("ag").append(h("div","hint",`Pour ${disp(who.name)} · semaine S${week||"?"}`),ics,h("div","hint","Un événement par jour, titré Matin, Jour, Soir ou Nuit, avec tes collègues en description."));
+  out.append(...cards);
 }
 
 function setup(){
@@ -335,11 +355,11 @@ $("saved").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   const o=loadSaved();
   if(b.dataset.close){
-    people=[];days=[];copies={};$("out").textContent="";$("opts").hidden=true;$("addl").hidden=true;
+    people=[];days=[];copies={};$("out").textContent="";$("opts").hidden=true;$("addl").hidden=true;$("ag").textContent="";
     $("msg").textContent="Semaine fermée (toujours enregistrée).";
   }else if(b.dataset.open&&o[b.dataset.open]){
     const w=o[b.dataset.open];people=w.people;days=w.days;year=w.year;week=w.week;
-    $("msg").textContent="Semaine S"+(w.week||"?")+" ouverte.";setup();
+    $("msg").textContent="Semaine S"+(w.week||"?")+" ouverte.";setup();showTab("p");
   }else if(b.dataset.del){
     delete o[b.dataset.del];store(o);renderSaved();dbDel(b.dataset.del);
   }
@@ -379,7 +399,7 @@ async function saveIcs(btn){
   setTimeout(()=>btn.textContent=old,2500);
 }
 
-$("out").addEventListener("click",async e=>{
+const onAct=async e=>{
   if(e.target.closest("#ics")){saveIcs(e.target.closest("#ics"));return}
   const b=e.target.closest(".cp");if(!b)return;
   const t=copies[b.dataset.i];let ok=false;
@@ -387,7 +407,8 @@ $("out").addEventListener("click",async e=>{
     try{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();ok=document.execCommand("copy");a.remove()}catch(_){}
   }
   b.textContent=ok?"Copié ✓":"Échec";setTimeout(()=>b.textContent="Copier",1500);
-});
+};
+$("out").addEventListener("click",onAct);$("ag").addEventListener("click",onAct);
 
 const sameWk=(r,b)=>!!((r.days&&b.days&&r.days[0]&&r.days[0]===b.days[0])||(r.week&&b.week&&String(r.week)===String(b.week)));
 async function loadFiles(files,merge){
@@ -414,7 +435,7 @@ async function loadFiles(files,merge){
     people=base.people;days=base.days;year=base.year;week=base.week;
     if(keepWho)prefWho=keepWho;
     $("msg").textContent=`${people.length} agents lus. Semaine S${week||"?"} enregistrée (${files.length} PDF).`;
-    setup();saveWeek();
+    setup();saveWeek();showTab("p");
   }catch(err){
     $("msg").textContent="Lecture impossible : "+err.message;
   }
@@ -428,7 +449,7 @@ $("q").addEventListener("input",e=>{
   const i=people.findIndex(p=>{const n=" "+norm(p.name)+" ";return words.every(w=>n.includes(w))});
   if(i>=0){$("who").value=i;savePref();render()}
 });
-renderSaved();
+showTab("f");renderSaved();
 </script>
 </body>
 </html>
