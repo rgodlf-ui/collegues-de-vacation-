@@ -460,7 +460,7 @@ $("saved").addEventListener("click",e=>{
     $("msg").textContent="Semaine fermée (toujours enregistrée).";
   }else if(b.dataset.open&&o[b.dataset.open]){
     const w=o[b.dataset.open];people=w.people;days=w.days;year=w.year;week=w.week;
-    $("msg").textContent="Semaine S"+(w.week||"?")+" ouverte.";setup();showTab("p");
+    $("msg").textContent="Semaine S"+(w.week||"?")+" ouverte.";setup();showTab("m");
   }else if(b.dataset.del){
     delete o[b.dataset.del];store(o);renderSaved();dbDel(b.dataset.del);
   }
@@ -536,7 +536,7 @@ async function loadFiles(files,merge){
     people=base.people;days=base.days;year=base.year;week=base.week;
     if(keepWho)prefWho=keepWho;
     $("msg").textContent=`${people.length} agents lus. Semaine S${week||"?"} enregistrée (${files.length} PDF).`;
-    setup();saveWeek();showTab("p");
+    setup();saveWeek();showTab("m");
   }catch(err){
     $("msg").textContent="Lecture impossible : "+err.message;
   }
